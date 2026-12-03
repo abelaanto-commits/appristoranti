@@ -609,7 +609,9 @@
 
 
     @media (max-width:720px) {
+      .main-grid { grid-template-columns:minmax(0,1fr); }
       .main-grid > .savanto-main-left { display:contents !important; }
+      .main-grid .panel { min-width:0; }
       .main-grid .sync-card { order:-2; }
       .main-grid .sync-grid {
         grid-template-columns:minmax(0,1fr) auto;
@@ -624,6 +626,13 @@
       .savanto-bridge-save > button { min-height:46px; white-space:nowrap; }
       .savanto-bridge-sync > button { width:100%; }
       .sync-card #bridgeKey, .sync-card #bridgeUrl { min-width:0; font-size:16px; }
+    }
+    @media (max-width:360px) {
+      .main-grid .sync-grid {
+        grid-template-columns:minmax(0,1fr);
+        grid-template-areas:"key" "save" "url" "sync";
+      }
+      .savanto-bridge-save > button { width:100%; }
     }
   </style>
 </head>
