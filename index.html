@@ -652,8 +652,8 @@
               <input id="bridgeUrl" type="text" placeholder="Incolla qui l'URL del ponte online">
             </div>
             <div>
-              <label>Chiave condivisa</label>
-              <input id="bridgeKey" type="text" placeholder="Chiave segreta del ponte">
+              <label>Chiave privata Savanto</label>
+              <input id="bridgeKey" type="password" autocomplete="off" placeholder="Chiave segreta del ponte">
             </div>
             <div>
               <label>&nbsp;</label>
@@ -786,7 +786,7 @@
       restaurants: [...DEFAULT_RESTAURANTS],
       reservations: [],
       deletedBridgeIds: [],
-      bridge: { url: 'https://script.google.com/macros/s/AKfycbx3OAR1oHYP81_CSF4pdfXRdUK0RgHlBU_NZ3hPt7-ziiFBkw2geMgVHJwXmRpqMf-F_Q/exec', key: 'sorelleponte2025' }
+      bridge: { url: 'https://script.google.com/macros/s/AKfycbx3OAR1oHYP81_CSF4pdfXRdUK0RgHlBU_NZ3hPt7-ziiFBkw2geMgVHJwXmRpqMf-F_Q/exec', key: '' }
     };
     const timeSlots = ['12:00','12:30','13:00','13:30','14:00','19:00','19:30','20:00','20:30','21:00','21:30','22:00'];
     const $ = id => document.getElementById(id);
@@ -813,8 +813,8 @@
     }
 
     function fillSelectors() {
-      $('restaurant').innerHTML = app.restaurants.map(r => `<option>${r}</option>`).join('');
-      $('filterRestaurant').innerHTML = `<option value="">Tutti i ristoranti</option>` + app.restaurants.map(r => `<option>${r}</option>`).join('');
+      $('restaurant').innerHTML = app.restaurants.map(r => `<option>${escapeHtml(r)}</option>`).join('');
+      $('filterRestaurant').innerHTML = `<option value="">Tutti i ristoranti</option>` + app.restaurants.map(r => `<option>${escapeHtml(r)}</option>`).join('');
       $('bookingTime').innerHTML = timeSlots.map(t => `<option>${t}</option>`).join('');
       $('bookingDate').value = new Date().toISOString().split('T')[0];
       $('bridgeUrl').value = app.bridge.url || '';
@@ -832,6 +832,12 @@
       el.textContent = `Auto-sync attivo ogni 30 secondi • Ultimo aggiornamento: ${lastSyncLabel}${extra ? ' • ' + extra : ''}`;
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+
     function getBridgeCredentials() {
       return {
         url: $('bridgeUrl').value.trim(),
@@ -844,25 +850,29 @@
       return Boolean(url && key);
     }
 
-    function bridgeUrlWithParams(action, callbackName, params={}) {
+    async function sendBridgeRequest(action, callbackName, params = {}) {
       const { url, key } = getBridgeCredentials();
-      const query = new URLSearchParams({
-        action,
-        key,
-        api_key: key,
-        callback: callbackName,
-        _: Date.now().toString(),
-        ...params
-      });
-      return `${url}${url.includes('?') ? '&' : '?'}${query.toString()}`;
-    }
+      const callback = window[callbackName];
+      if (!/^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+\/s|macros\/s)\/[\w-]+\/exec$/.test(url) || !key) {
+        callback({ok: false, error: 'Controlla l’URL Apps Script e la chiave privata del ponte.'});
+        return;
+      }
 
-    function injectBridgeScript(src, errorMessage) {
-      const script = document.createElement('script');
-      script.src = src;
-      script.onerror = () => setSyncStatus(errorMessage, false);
-      document.body.appendChild(script);
-      setTimeout(() => script.remove(), 12000);
+      let payload;
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          body: new URLSearchParams({ ...params, action, key }),
+          redirect: 'follow',
+          credentials: 'omit'
+        });
+        if (!response.ok) throw new Error('Risposta del ponte non valida');
+        payload = await response.json();
+        if (typeof payload?.ok !== 'boolean') throw new Error('Risposta del ponte non valida');
+      } catch {
+        payload = {ok: false, error: 'Il ponte non ha restituito un esito verificabile.'};
+      }
+      callback(payload);
     }
 
     function parseBookingDate_(value) {
@@ -932,7 +942,7 @@
       return `
         <div class="booking-when">
           <div class="booking-when-main">${longDate}</div>
-          <div class="booking-when-sub">Ore ${time}</div>
+          <div class="booking-when-sub">Ore ${escapeHtml(time)}</div>
           ${shortDate ? `<div class="booking-when-mini">${shortDate}</div>` : ''}
         </div>
       `;
@@ -940,7 +950,9 @@
 
     function renderStats(items) {
       $('statTotal').textContent = items.length;
-      $('statGuests').textContent = items.reduce((sum, item) => sum + Number(item.guests || 0), 0);
+      const hasLargeGroup = items.some(item => item.guests === '11+');
+      const guests = items.reduce((sum, item) => sum + (item.guests === '11+' ? 11 : Number(item.guests) || 0), 0);
+      $('statGuests').textContent = hasLargeGroup ? `${guests}+` : guests;
       $('statNew').textContent = items.filter(item => item.status === 'Nuova').length;
       $('statConfirmed').textContent = items.filter(item => item.status === 'Confermata').length;
     }
@@ -977,25 +989,25 @@
           <div class="booking-top">
             <div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                <span class="badge restaurant-badge">${item.restaurant}</span>
-                <span class="badge ${badgeClass(item.status)}">${item.status}</span>
+                <span class="badge restaurant-badge">${escapeHtml(item.restaurant)}</span>
+                <span class="badge ${badgeClass(item.status)}">${escapeHtml(item.status)}</span>
               </div>
-              <div class="booking-title">${item.customerName || 'Cliente senza nome'}</div>
-              <div class="hint" style="margin-top:4px;">${item.bookingType || 'Prenotazione'} • ${item.source || 'app'}</div>
+              <div class="booking-title">${escapeHtml(item.customerName || 'Cliente senza nome')}</div>
+              <div class="hint" style="margin-top:4px;">${escapeHtml(item.bookingType || 'Prenotazione')} • ${escapeHtml(item.source || 'app')}</div>
             </div>
             <div class="btn-row" style="justify-content:flex-end; min-width:220px;">
-              <button class="btn btn-green" data-id="${item.id}" data-status="Confermata">Conferma</button>
-              <button class="btn btn-soft"  data-id="${item.id}" data-status="Completata">Completa</button>
-              <button class="btn btn-red"   data-id="${item.id}" data-status="Annullata">Annulla</button>
+              <button class="btn btn-green" data-id="${escapeHtml(item.id)}" data-status="Confermata">Conferma</button>
+              <button class="btn btn-soft"  data-id="${escapeHtml(item.id)}" data-status="Completata">Completa</button>
+              <button class="btn btn-red"   data-id="${escapeHtml(item.id)}" data-status="Annullata">Annulla</button>
             </div>
           </div>
           <div class="booking-meta">
             <div class="meta-box"><span class="meta-label">Data e ora</span>${renderBookingWhen_(item.bookingDate, item.bookingTime)}</div>
-            <div class="meta-box"><span class="meta-label">Persone</span>${item.guests || '—'}</div>
-            <div class="meta-box"><span class="meta-label">Telefono</span>${item.phone || '—'}</div>
-            <div class="meta-box"><span class="meta-label">Email</span>${item.email || '—'}</div>
+            <div class="meta-box"><span class="meta-label">Persone</span>${escapeHtml(item.guests || '—')}</div>
+            <div class="meta-box"><span class="meta-label">Telefono</span>${escapeHtml(item.phone || '—')}</div>
+            <div class="meta-box"><span class="meta-label">Email</span>${escapeHtml(item.email || '—')}</div>
           </div>
-          <div class="meta-box"><span class="meta-label">Note</span>${item.notes || 'Nessuna nota'}</div>
+          <div class="meta-box"><span class="meta-label">Note</span>${escapeHtml(item.notes || 'Nessuna nota')}</div>
         `;
         wrap.appendChild(card);
       });
@@ -1072,7 +1084,8 @@
     }
 
     function backupJson() {
-      const blob = new Blob([JSON.stringify(app, null, 2)], { type: 'application/json' });
+      const backup = { ...app, bridge: { url: app.bridge.url } };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = 'savanto-backup.json'; a.click();
@@ -1104,6 +1117,7 @@
 
     function remoteToLocalReservation(remote, fallbackId) {
       const bridgeId = String(remote.id || remote.bridgeId || remote.created_at || fallbackId || Date.now());
+      const guests = String(remote.guests || remote.persone || '').trim();
       return {
         bridgeId,
         restaurant: remote.restaurant_name || remote.restaurant || 'Sorelle a Mare',
@@ -1111,7 +1125,7 @@
         customerName: remote.customer_name || remote.customerName || remote.name || '',
         phone: remote.phone || remote.telefono || '',
         email: remote.email || '',
-        guests: Number(remote.guests || remote.persone || 0),
+        guests: guests === '11+' ? guests : Number(guests) || 0,
         bookingDate: remote.booking_date || remote.bookingDate || remote.date || '',
         bookingTime: remote.booking_time || remote.bookingTime || remote.time || '',
         notes: remote.notes || remote.note || '',
@@ -1214,18 +1228,14 @@
         return;
       }
       setSyncStatus(isAuto ? 'Sync automatico in corso...' : 'Sincronizzazione in corso...', true);
-      injectBridgeScript(
-        bridgeUrlWithParams('list', 'PulseTableBridgeSync'),
-        'Il ponte non risponde o non permette la sincronizzazione.'
-      );
+      sendBridgeRequest('list', 'PulseTableBridgeSync');
     }
 
     function startCreateViaBridge(item) {
       if (!hasBridgeCredentials()) return;
       pendingCreateLocalId = item.id;
       setSyncStatus('Prenotazione salvata. Invio al ponte per sincronizzarla sugli altri dispositivi...', true);
-      injectBridgeScript(
-        bridgeUrlWithParams('create', 'PulseTableBridgeCreate', {
+      sendBridgeRequest('create', 'PulseTableBridgeCreate', {
           restaurant_name: item.restaurant,
           restaurant: item.restaurant,
           booking_type: item.bookingType,
@@ -1238,9 +1248,7 @@
           notes: item.notes,
           status: item.status,
           source: item.source || 'desktop-app'
-        }),
-        'Prenotazione salvata solo su questo dispositivo: il ponte non ha risposto.'
-      );
+        });
     }
 
     function updateReservationStatus(item, status) {
@@ -1269,21 +1277,15 @@
     function startUpdateStatusViaBridge(item, status, previousStatus) {
       pendingStatusUpdate = { localId: item.id, previousStatus, status };
       setSyncStatus('Aggiornamento stato in corso...', true);
-      injectBridgeScript(
-        bridgeUrlWithParams('update_status', 'PulseTableBridgeUpdateStatus', {
+      sendBridgeRequest('update_status', 'PulseTableBridgeUpdateStatus', {
           id: String(item.bridgeId),
           status
-        }),
-        'Il ponte non risponde per aggiornare lo stato.'
-      );
+        });
     }
 
     function startArchiveAllViaBridge() {
       setSyncStatus('Archivio remoto in corso...', true);
-      injectBridgeScript(
-        bridgeUrlWithParams('archive_all', 'PulseTableBridgeArchiveAll'),
-        'Dati cancellati localmente, ma il ponte non ha risposto per l’archivio remoto.'
-      );
+      sendBridgeRequest('archive_all', 'PulseTableBridgeArchiveAll');
     }
 
     function startConfirmViaBridge(item) {
@@ -1294,10 +1296,7 @@
       }
       window.__pulseConfirmId = item.id;
       setSyncStatus('Conferma in corso...', true);
-      injectBridgeScript(
-        bridgeUrlWithParams('confirm', 'PulseTableBridgeConfirm', { id: String(item.bridgeId) }),
-        'Il ponte non risponde per la conferma.'
-      );
+      sendBridgeRequest('confirm', 'PulseTableBridgeConfirm', { id: String(item.bridgeId) });
     }
 
     window.PulseTableBridgeCreate = function (payload) {
