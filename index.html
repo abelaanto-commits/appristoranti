@@ -808,7 +808,7 @@
   <script>
     const STORAGE_KEY = 'pulsetable_offline_v2';
     const AUTO_SYNC_MS = 30000;
-    const DEFAULT_RESTAURANTS = ['Sorelle a Mare', 'A·Pollo', 'Da Carmelo'];
+    const DEFAULT_RESTAURANTS = ['Sorelle a Mare', 'A·Pollo', 'Da Carmelo', 'Da Carmelo al Lungomare'];
     const app = {
       restaurants: [...DEFAULT_RESTAURANTS],
       reservations: [],
@@ -839,9 +839,21 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(app));
     }
 
+    function restaurantKey(value) {
+      const label = String(value ?? '').trim();
+      return /^(da carmelo|da carmelo al crocifisso)$/i.test(label) ? 'Da Carmelo' : label;
+    }
+
+    function restaurantLabel(value) {
+      const key = restaurantKey(value);
+      return key === 'Da Carmelo' ? 'Da Carmelo al Crocifisso' : key;
+    }
+
     function fillSelectors() {
-      $('restaurant').innerHTML = app.restaurants.map(r => `<option>${escapeHtml(r)}</option>`).join('');
-      $('filterRestaurant').innerHTML = `<option value="">Tutti i ristoranti</option>` + app.restaurants.map(r => `<option>${escapeHtml(r)}</option>`).join('');
+      const choices = [...new Set(app.restaurants.map(restaurantKey).filter(Boolean))];
+      const options = choices.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(restaurantLabel(r))}</option>`).join('');
+      $('restaurant').innerHTML = options;
+      $('filterRestaurant').innerHTML = '<option value="">Tutti i ristoranti</option>' + options;
       $('bookingTime').innerHTML = timeSlots.map(t => `<option>${t}</option>`).join('');
       $('bookingDate').value = new Date().toISOString().split('T')[0];
       $('bridgeUrl').value = app.bridge.url || '';
@@ -991,7 +1003,7 @@
       const search = $('filterSearch').value.trim().toLowerCase();
       return app.reservations.filter(item => {
         const hay = `${item.customerName || ''} ${item.phone || ''} ${item.email || ''}`.toLowerCase();
-        return (!restaurant || item.restaurant === restaurant)
+        return (!restaurant || restaurantKey(item.restaurant) === restaurant)
           && (!bookingDate || normalizeBookingDate_(item.bookingDate) === bookingDate)
           && (!status || item.status === status)
           && (!search || hay.includes(search));
@@ -1016,7 +1028,7 @@
           <div class="booking-top">
             <div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                <span class="badge restaurant-badge">${escapeHtml(item.restaurant)}</span>
+                <span class="badge restaurant-badge">${escapeHtml(restaurantLabel(item.restaurant))}</span>
                 <span class="badge ${badgeClass(item.status)}">${escapeHtml(item.status)}</span>
               </div>
               <div class="booking-title">${escapeHtml(item.customerName || 'Cliente senza nome')}</div>
