@@ -607,6 +607,24 @@
       .utility-row { grid-template-columns:1fr; }
     }
 
+
+    @media (max-width:720px) {
+      .main-grid > .savanto-main-left { display:contents !important; }
+      .main-grid .sync-card { order:-2; }
+      .main-grid .sync-grid {
+        grid-template-columns:minmax(0,1fr) auto;
+        grid-template-areas:"key save" "url url" "sync sync";
+        align-items:end;
+      }
+      .savanto-bridge-key { grid-area:key; min-width:0; }
+      .savanto-bridge-url { grid-area:url; min-width:0; }
+      .savanto-bridge-save { grid-area:save; }
+      .savanto-bridge-sync { grid-area:sync; }
+      .savanto-bridge-save > label, .savanto-bridge-sync > label { display:none; }
+      .savanto-bridge-save > button { min-height:46px; white-space:nowrap; }
+      .savanto-bridge-sync > button { width:100%; }
+      .sync-card #bridgeKey, .sync-card #bridgeUrl { min-width:0; font-size:16px; }
+    }
   </style>
 </head>
 <body>
@@ -636,7 +654,7 @@
     <section class="main-grid">
 
       <!-- LEFT COLUMN -->
-      <div style="display:grid; gap:20px;">
+      <div class="savanto-main-left" style="display:grid; gap:20px;">
 
         <!-- Sync panel -->
         <section class="panel sync-card">
@@ -647,20 +665,20 @@
             </div>
           </div>
           <div class="sync-grid">
-            <div>
-              <label>Bridge URL</label>
+            <div class="savanto-bridge-url">
+              <label for="bridgeUrl">Bridge URL</label>
               <input id="bridgeUrl" type="text" placeholder="Incolla qui l'URL del ponte online">
             </div>
-            <div>
-              <label>Chiave privata Savanto</label>
+            <div class="savanto-bridge-key">
+              <label for="bridgeKey">Chiave privata Savanto</label>
               <input id="bridgeKey" type="password" autocomplete="off" placeholder="Chiave segreta del ponte">
             </div>
-            <div>
-              <label>&nbsp;</label>
+            <div class="savanto-bridge-save">
+              <label aria-hidden="true">&nbsp;</label>
               <button id="saveBridge" class="btn btn-soft">Salva ponte</button>
             </div>
-            <div>
-              <label>&nbsp;</label>
+            <div class="savanto-bridge-sync">
+              <label aria-hidden="true">&nbsp;</label>
               <button id="syncBridge" class="btn btn-cyan">Sync adesso</button>
             </div>
           </div>
